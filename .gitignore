@@ -2,3 +2,5 @@
 *.cpython*
 *.pyc
 /pycache/
+.venv/
+.vscode/
