@@ -22,6 +22,7 @@ def sample_robot(p=0.55):
     return {
         "n_masses": masses.shape[0],
         "n_springs": springs.shape[0],
+        "mask": mask,
         "masses": masses,
         "springs": springs,
     }
@@ -93,3 +94,27 @@ def sample_mask(p):
     component_height, component_width = component.shape
     new_mask[MASK_DIM - component_height:MASK_DIM, 0:component_width] = component.astype(int)
     return new_mask
+
+def mutate(robot):
+    mask = robot['mask'].copy()
+
+    # Generate random row and column indices
+    num_changes = 3
+    for i in range(num_changes):
+        max_rows = mask.shape[0]
+        max_cols = mask.shape[1]
+
+        ri = np.random.randint(0, max_rows)
+        ci = np.random.randint(0, max_cols)
+
+        mask[ri, ci] = 1 - mask[ri, ci]     # Flip bit
+
+    masses, springs = mask_to_robot(mask)
+    masses = masses * SCALE
+    return {
+        "n_masses": masses.shape[0],
+        "n_springs": springs.shape[0],
+        "mask": mask,
+        "masses": masses,
+        "springs": springs,
+    }
