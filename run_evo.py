@@ -1,16 +1,56 @@
 from simulator import Simulator
 from utils import load_config
 from argparse import ArgumentParser
-from robot import load_robots
+from robot import load_robots, mutate
 import numpy as np
 
-def init_generation(config, num_robots, keep):
+def max_choice(robots, fitness):
+    mask = fitness >= max_fitness
+    unsort_keep = robots[mask]
+    unsort_keep_fitness = fitness[mask]
+    sorted_idx = np.argsort(unsort_keep_fitness)[::-1]  # Sort keep
+    keep = unsort_keep[sorted_idx]
+    keep_fitness = unsort_keep_fitness[sorted_idx]
+    return keep, keep_fitness
+
+def top_percent_choice(robots, fitness, num_robots, p=20):
+    k = int(num_robots*(p/100))
+    sorted_idx = np.argsort(fitness)[::-1]  # Sort keep
+    keep = robots[sorted_idx][:k]
+    keep_fitness = fitness[sorted_idx][:k]
+
+    return keep, keep_fitness
+
+# Importance sample which robots to mutate based on their fitness
+def mutate_robots(robots, fitness, n_mutations=None):
+    if n_mutations is None:
+        n_mutations = len(robots)
+
+    # Importance sampling weights
+    weights = fitness - fitness.min() + 1e-8
+    probs = weights / weights.sum()
+
+    # Sample indices with replacement
+    selected_idx = np.random.choice(
+        len(robots),
+        size=n_mutations,
+        replace=True,
+        p=probs
+    )
+
+    mutated = [mutate(robots[i]) for i in selected_idx]
+    return mutated
+
+def init_generation(config, num_robots, keep, keep_fitness, mut=True):
     # Randomly sample robots
     # NOTE: the number of robots should match the number of parallel simulations allocated in the simulator config
-    robots_new = load_robots(num_robots=num_robots)
 
-    # TODO: Stack robots and keep
-    robots = np.hstack([robots_new, keep])
+    # If keep is empty (first iteration) randomly sample robots
+    if keep.shape[0] == 0:
+        robots = np.array(load_robots(num_robots=num_robots))
+    else:
+        offspring = mutate_robots(keep, keep_fitness, n_mutations=num_robots-keep.shape[0])
+        robots = np.hstack([keep, offspring])
 
     # Extract the number of masses and springs in each robot
     num_masses = [robot["n_masses"] for robot in robots]
@@ -47,14 +87,15 @@ if __name__ == "__main__":
     np.random.seed(config["seed"])
 
     # Initialize first generation
-    num_init = config["simulator"]["n_sims"]
+    num_robots = config["simulator"]["n_sims"]
     keep = np.array([])
+    keep_fitness = np.array([])
 
     num_generations = 10
     max_fitness = 0.0
     for i in range(num_generations):
         # Initialize the next generation
-        simulator, robots = init_generation(config, num_init, keep=keep)
+        simulator, robots = init_generation(config, num_robots, keep=keep, keep_fitness=keep_fitness)
 
         # Train the robots to perform locomotion
         # The number of learning steps is specified in the configuration
@@ -64,9 +105,11 @@ if __name__ == "__main__":
         np.save("fitness_history.npy", fitness_history)
 
         # Get all robots with fitness greater than the current max
-        fitness = fitness_history[:, -1]
         old_keep = keep
-        keep = robots[fitness >= max_fitness]
+        old_fitness = keep_fitness
+        fitness = fitness_history[:, -1]
+        # keep, keep_fitness = max_choice(robots, fitness)
+        keep, keep_fitness = top_percent_choice(robots, fitness, num_robots, p=30)
 
         # Update the current max fitness
         max_gen_fitness = np.max(fitness)
@@ -74,8 +117,8 @@ if __name__ == "__main__":
         print(f'Generation: {i+1}/{num_generations}      Max fitness: {max_fitness}     Max Generation Fitness: {max_gen_fitness}      Num keep: {keep.shape[0]}/{robots.shape[0]}')
         if keep.shape[0] == 0:
             keep = old_keep
+            keep_fitness = old_fitness
             print('New generation is unfit, keeping parents')
-        num_init = robots.shape[0] - keep.shape[0]
 
     # Sort the robots by fitness
     ranking = np.argsort(fitness)[::-1]
