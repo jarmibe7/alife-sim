@@ -3,6 +3,7 @@ from utils import load_config
 from argparse import ArgumentParser
 from robot import load_robots, mutate
 import numpy as np
+import copy
 
 def max_choice(robots, fitness):
     mask = fitness >= max_fitness
@@ -91,6 +92,11 @@ if __name__ == "__main__":
     keep = np.array([])
     keep_fitness = np.array([])
 
+    best_ever_robot = None
+    best_ever_control = None
+    best_ever_max_masses = None
+    best_ever_max_springs = None
+
     num_generations = 10
     max_fitness = 0.0
     for i in range(num_generations):
@@ -112,7 +118,17 @@ if __name__ == "__main__":
         keep, keep_fitness = top_percent_choice(robots, fitness, num_robots, p=30)
 
         # Update the current max fitness
+        best_idx = np.argmax(fitness)
         max_gen_fitness = np.max(fitness)
+
+        # Update best all time robot
+        if max_gen_fitness > max_fitness:
+            max_fitness = max_gen_fitness
+
+            best_ever_robot = copy.deepcopy(robots[best_idx])
+            best_ever_control = simulator.get_control_params([best_idx])[0]
+            best_ever_max_masses = config["simulator"]["n_masses"]
+            best_ever_max_springs = config["simulator"]["n_springs"]
         max_fitness = max(max_fitness, max_gen_fitness)
         print(f'Generation: {i+1}/{num_generations}      Max fitness: {max_fitness}     Max Generation Fitness: {max_gen_fitness}      Num keep: {keep.shape[0]}/{robots.shape[0]}')
         if keep.shape[0] == 0:
@@ -126,7 +142,14 @@ if __name__ == "__main__":
     # Select the top 3 performers
     top_3_idxs = ranking[:3]
     top_3_robots = [robots[i] for i in top_3_idxs]
-    # Extract the control parameters of the top 3 performers
+    # Extract the control parameters of the top 3 performers, save best all time
+    if best_ever_robot is not None:
+        best_ever_robot["control_params"] = best_ever_control
+        best_ever_robot["max_n_masses"] = best_ever_max_masses
+        best_ever_robot["max_n_springs"] = best_ever_max_springs
+
+        np.save("best_ever_robot.npy", best_ever_robot)
+        print(f"Saved best ever robot with fitness {max_fitness}")
     top_3_control_params = simulator.get_control_params(top_3_idxs)
     # Save each of the top 3 robots and their control parameters to a file
     for i in range(3):
