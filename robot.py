@@ -2,7 +2,7 @@ import numpy as np
 from scipy import ndimage
 
 # Size of the binary mask (8x8 grid of voxels)
-MASK_DIM = 8 
+MASK_DIM = 3
 
 # Scale of the robot (edge length of a voxel)
 # NOTE: this is very important as the simulator physics are configured to use this scale, more or less.
