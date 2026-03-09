@@ -17,23 +17,29 @@ def mutate_robots(robots, fitness, n_mutations=None):
     """Mutate robots according to fitness-weighted probability."""
     if n_mutations is None:
         n_mutations = len(robots)
-    weights = fitness - fitness.min() + 1e-8
-    probs = weights / weights.sum()
+    temp = 0.5
+    exp_f = np.exp((fitness - fitness.max()) / temp)
+    probs = exp_f / exp_f.sum()
     selected_idx = np.random.choice(len(robots), size=n_mutations, replace=True, p=probs)
     return [mutate(robots[i]) for i in selected_idx]
 
-def init_generation(config, num_robots, keep, keep_fitness):
+def init_generation(config, num_robots, keep, robots, fitness):
     """Initialize a new generation of robots."""
     if len(keep) == 0:
         robots = load_robots(num_robots)
     else:
-        offspring = mutate_robots(keep, keep_fitness, n_mutations=num_robots - len(keep))
-        robots = keep + offspring
+        num_random = max(1, int(0.1 * num_robots))
+        num_mutations = num_robots - len(keep) - num_random
+
+        offspring = mutate_robots(robots, fitness, n_mutations=num_mutations)
+        random_robots = load_robots(num_random)
+
+        robots = [copy.deepcopy(r) for r in keep] + offspring + random_robots
 
     # Place robots near each other
     offsets = np.array([[i*0.5, 0] for i in range(num_robots)])
     for idx, robot in enumerate(robots):
-        robot["masses"] += offsets[idx]
+        robot["masses"] = robot["masses"].copy() + offsets[idx]
 
     # Update simulator max sizes
     config["simulator"]["n_masses"] = max([r["n_masses"] for r in robots])
@@ -63,25 +69,31 @@ if __name__ == "__main__":
     num_generations = args.generations
 
     for gen in range(num_generations):
-        simulator, robots = init_generation(config, num_robots, keep, keep_fitness)
+        simulator, robots = init_generation(config, num_robots, keep, robots if gen>0 else None, fitness if gen>0 else None)
         fitness_history = simulator.train()  # shape: (n_robots, n_learning_steps)
 
-        # Cooperative fitness = mean over all robots at final step
-        fitness = np.array([fitness_history[:, -1].mean()] * num_robots)
+        # Cooperative fitness and fitness differences
+        # fitness = np.array([fitness_history[:, -1].mean()] * num_robots)
+        # fitness = fitness_history[:, -1]
+        group_fitness = fitness_history[:, -1].mean()
+        fitness = []
+        for i in range(num_robots):
+            without_i = np.delete(fitness_history[:, -1], i)
+            fitness.append(group_fitness - without_i.mean())
+        fitness = np.array(fitness)
 
         old_keep, old_fitness = keep, keep_fitness
-        keep, keep_fitness = top_percent_choice(robots, fitness, num_robots, p=30)
+        keep, keep_fitness = top_percent_choice(robots, fitness, num_robots, p=10)
 
         # Update best-ever group
-        group_fitness = fitness.mean()
         if group_fitness > best_group_fitness:
             best_group_fitness = group_fitness
             best_group_ever = copy.deepcopy(robots)
             for idx, r in enumerate(best_group_ever):
                 r["control_params"] = simulator.get_control_params([idx])[0]
 
-        max_gen_fitness = fitness[0]
-        print(f"Gen {gen+1}/{num_generations} | Max Gen Fitness: {max_gen_fitness:.4f} | Best Group Fitness: {best_group_fitness:.4f} | Num keep: {len(keep)}/{num_robots}")
+        max_gen_fitness = fitness_history[:, -1].max()
+        print(f"Gen {gen+1}/{num_generations} | Gen Group Fitness: {group_fitness:.4f} | Max Gen Individual Fitness: {max_gen_fitness:.4f} | Best Group Fitness: {best_group_fitness:.4f}")
 
         if len(keep) == 0:
             keep, keep_fitness = old_keep, old_fitness

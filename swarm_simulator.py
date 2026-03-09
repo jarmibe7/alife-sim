@@ -74,6 +74,7 @@ class MultiAgentSimulator:
         max_s = self.max_n_springs[None]
         steps = self.steps[None]
         nn_h = self.nn_hidden_size[None]
+        max_inputs = max_m * 4 + self.nn_cpg_count[None] + 2 * (n_r - 1)
 
         # Robot states
         self.springs = ti.Vector.field(2, dtype=ti.i32, shape=(n_r, max_s), needs_grad=False)
@@ -87,17 +88,17 @@ class MultiAgentSimulator:
         self.vinc = ti.Vector.field(2, dtype=ti.f32, shape=(n_r, steps+1, max_m), needs_grad=self.needs_grad)
 
         # Neural network weights per robot
-        self.weights1 = ti.field(dtype=ti.f32, shape=(n_r, max_m * 4 + self.nn_cpg_count[None] + 2*(n_r-1), nn_h), needs_grad=self.needs_grad)
+        self.weights1 = ti.field(dtype=ti.f32, shape=(n_r, max_inputs, nn_h), needs_grad=self.needs_grad)
         self.weights2 = ti.field(dtype=ti.f32, shape=(n_r, nn_h, max_s), needs_grad=self.needs_grad)
         self.biases1 = ti.field(dtype=ti.f32, shape=(n_r, nn_h), needs_grad=self.needs_grad)
         self.biases2 = ti.field(dtype=ti.f32, shape=(n_r, max_s), needs_grad=self.needs_grad)
 
         # Grad buffers
-        self.weights1_grad_m = ti.field(dtype=ti.f32, shape=(n_r, max_m * 4 + self.nn_cpg_count[None], nn_h), needs_grad=False)
+        self.weights1_grad_m = ti.field(dtype=ti.f32, shape=(n_r, max_inputs, nn_h), needs_grad=False)
         self.weights2_grad_m = ti.field(dtype=ti.f32, shape=(n_r, nn_h, max_s), needs_grad=False)
         self.biases1_grad_m = ti.field(dtype=ti.f32, shape=(n_r, nn_h), needs_grad=False)
         self.biases2_grad_m = ti.field(dtype=ti.f32, shape=(n_r, max_s), needs_grad=False)
-        self.weights1_grad_v = ti.field(dtype=ti.f32, shape=(n_r, max_m * 4 + self.nn_cpg_count[None], nn_h), needs_grad=False)
+        self.weights1_grad_v = ti.field(dtype=ti.f32, shape=(n_r, max_inputs, nn_h), needs_grad=False)
         self.weights2_grad_v = ti.field(dtype=ti.f32, shape=(n_r, nn_h, max_s), needs_grad=False)
         self.biases1_grad_v = ti.field(dtype=ti.f32, shape=(n_r, nn_h), needs_grad=False)
         self.biases2_grad_v = ti.field(dtype=ti.f32, shape=(n_r, max_s), needs_grad=False)
@@ -123,16 +124,13 @@ class MultiAgentSimulator:
         self.clear_grads()
         self.reinitialize_robots()
         self.forward()
-
-        self.compute_per_robot_loss()
-        local_group_loss = self.loss.to_numpy().mean()
-        self.group_loss[None] = local_group_loss
         
         with ti.ad.Tape(loss=self.group_loss):
-            pass
+            self.forward()
+            self.compute_per_robot_loss()
+            self.compute_group_loss()
             
         self.loss.grad.fill(1.0)
-        self.backward()
         self.adam_step[None] += 1
         self.update_weights()
         return self.loss.to_numpy()
@@ -165,7 +163,7 @@ class MultiAgentSimulator:
             self.nn1_robot_inputs.grad(t)
             self.compute_com.grad(t)
 
-    def initialize(self, masses, springs, spacing=1.5):
+    def initialize(self, masses, springs, spacing=0.5):
         n_robots = len(masses)
         assert n_robots == self.n_robots[None], "Number of robots does not match n_robots in config"
         self.hard_reset()
@@ -281,10 +279,19 @@ class MultiAgentSimulator:
 
     @ti.kernel
     def nn2(self, t: ti.i32):
+
+        # reset activations for this timestep
+        for robot_idx, spring_idx in ti.ndrange(self.n_robots[None], self.max_n_springs[None]):
+            if spring_idx < self.n_springs[robot_idx]:
+                self.act[robot_idx, t, spring_idx] = 0.0
+
+        # hidden → spring contributions
         for robot_idx, hidden_idx, spring_idx in ti.ndrange(self.n_robots[None], self.nn_hidden_size[None], self.max_n_springs[None]):
             if spring_idx < self.n_springs[robot_idx] and hidden_idx < self.n_hidden[robot_idx]:
-                self.act[robot_idx, t, spring_idx] += self.weights2[robot_idx, hidden_idx, spring_idx] * ti.math.tanh(self.hidden[robot_idx, t, hidden_idx])
+                self.act[robot_idx, t, spring_idx] += \
+                    self.weights2[robot_idx, hidden_idx, spring_idx] * ti.math.tanh(self.hidden[robot_idx, t, hidden_idx])
 
+        # bias
         for robot_idx, spring_idx in ti.ndrange(self.n_robots[None], self.max_n_springs[None]):
             if spring_idx < self.n_springs[robot_idx]:
                 self.act[robot_idx, t, spring_idx] += self.biases2[robot_idx, spring_idx]
@@ -376,11 +383,13 @@ class MultiAgentSimulator:
             self.loss[robot_idx] = -self.center[robot_idx, self.steps[None]].x
 
     @ti.kernel
-    def compute_group_loss_local(self) -> ti.f32:
-        tmp: ti.f32 = 0.0
+    def reset_group_loss(self):
+        self.group_loss[None] = 0.0
+
+    @ti.kernel
+    def compute_group_loss(self):
         for robot_idx in ti.ndrange(self.n_robots[None]):
-            tmp += self.loss[robot_idx]
-        return tmp / self.n_robots[None]
+            self.group_loss[None] += self.loss[robot_idx] / self.n_robots[None]
 
     @ti.kernel
     def update_weights(self):
