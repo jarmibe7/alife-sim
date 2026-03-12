@@ -2,11 +2,29 @@ import numpy as np
 from scipy import ndimage
 
 # Size of the binary mask (8x8 grid of voxels)
-MASK_DIM = 8
+MASK_DIM = 4
 
 # Scale of the robot (edge length of a voxel)
 # NOTE: this is very important as the simulator physics are configured to use this scale, more or less.
 SCALE = 0.1 
+
+def load_joey(i):
+    """A joey is a baby opossum, and is just a small creature in this case"""
+    joey = np.zeros((MASK_DIM, MASK_DIM))
+    idx = min(int(MASK_DIM/2) + i, joey.shape[0] - 1)   # Spread out the joeys
+    joey[int(MASK_DIM/2), idx] = 1
+    masses, springs = mask_to_robot(joey)
+    masses = masses * SCALE # NOTE: scale of the robot geometry is KEY to stable simulation!
+    return {
+        "n_masses": masses.shape[0],
+        "n_springs": springs.shape[0],
+        "mask": joey,
+        "masses": masses,
+        "springs": springs,
+    }
+
+def load_joeys(num_robots):
+    return [load_joey(i) for i in range(num_robots)]
 
 def load_robots(num_robots):
     return [sample_robot() for _ in range(num_robots)]

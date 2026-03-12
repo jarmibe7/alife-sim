@@ -3,11 +3,10 @@ import copy
 from swarm_simulator import MultiAgentSimulator
 from utils import load_config, plot_robot
 from argparse import ArgumentParser
-from robot import load_robots, mutate
+from robot import load_robots, load_joeys, mutate
 
 def top_percent_choice(robots, fitness, num_robots, p=20):
     """Keep top p% robots based on fitness."""
-    breakpoint()
     k = max(int(num_robots * (p/100)), 1)
     sorted_idx = np.argsort(fitness)[::-1]
     keep = [robots[i] for i in sorted_idx[:k]]
@@ -28,14 +27,15 @@ def init_generation(config, num_robots, keep, robots=None):
     """Initialize a new generation of robots without mutating."""
     if not keep:
         # First generation: create all robots randomly
-        robots = load_robots(num_robots)
+        active = load_robots(1)
+        joeys = load_joeys(num_robots - 1)
+        robots = active + joeys
     else:
-        num_random = max(1, int(0.1 * num_robots))
-        # Keep the active robot(s) fixed; fill rest with copies + some random robots
-        active_keep = [keep[0]]  # only leftmost active robot
-        num_copies = num_robots - len(active_keep) - num_random
-        robots = [copy.deepcopy(active_keep[0])] * (1 + num_copies)  # first robot + passive copies
-        robots += load_robots(num_random)  # add random robots
+        # Active robot stays, the rest are joeys
+        active_keep = [keep[0]]
+        num_copies = num_robots - len(active_keep)
+        robots = [copy.deepcopy(active_keep[0])] + load_joeys(num_copies)
+        # robots = [copy.deepcopy(active_keep[0])] + load_robots(num_copies)
 
     # Place robots near each other
     offsets = np.array([[i*0.5, 0] for i in range(num_robots)])
@@ -56,7 +56,7 @@ def init_generation(config, num_robots, keep, robots=None):
         seed=config["seed"],
         needs_grad=True
     )
-    simulator.initialize(masses, springs, spacing=0.05)
+    simulator.initialize(masses, springs, spacing=config['simulator']['spacing'])
     return simulator, robots
 
 if __name__ == "__main__":
@@ -69,45 +69,56 @@ if __name__ == "__main__":
     np.random.seed(config["seed"])
 
     num_robots = config["simulator"]["n_sims"]
-    keep, keep_fitness = [], np.array([])
+    keep, keep_fitness = [], np.array([-np.inf])
     best_group_dict = {
         'best_group_ever': None,
         'best_group_fitness': -np.inf
     }
     num_generations = args.generations
+    num_mutations = 5
 
-    for gen in range(num_generations):
-        simulator, robots = init_generation(config, num_robots, keep, robots if gen>0 else None)
-        fitness_history = simulator.train()  # shape: (n_robots, n_learning_steps)
+    def save_best():
+        if best_group_dict['best_group_ever'] is not None:
+            np.save("best_group.npy", best_group_dict)
+            print(f"Saved best cooperative group with fitness {best_group_dict['best_group_fitness']:.4f}")
+        else:
+            print("No best group to save.")
 
-        # Compute group COM displacements
-        group_fitness = fitness_history[:, -1].mean()
+    try:
+        for gen in range(num_generations):
+            simulator, robots = init_generation(config, num_robots, keep, robots if gen>0 else None)
+            fitness_history = simulator.train()  # shape: (n_robots, n_learning_steps)
 
-        # Assign fitness only to the first robot
-        fitness = np.zeros(num_robots)
-        fitness[0] = group_fitness
+            # Compute group COM displacements
+            group_fitness = fitness_history[:, -1].mean()
 
-        # Evolve only active robot
-        keep = [robots[0]]
-        keep_fitness = np.array([fitness[0]])
+            # Assign fitness only to the first robot
+            fitness = np.zeros(num_robots)
+            fitness[0] = group_fitness
 
-        # Update group ever
-        if group_fitness > best_group_dict['best_group_fitness']:
-            best_group_dict['best_group_fitness'] = group_fitness
-            best_group_dict['best_group_ever'] = copy.deepcopy(robots)  # original robots
-            best_group_dict['max_n_masses'] = simulator.max_n_masses[None]
-            best_group_dict['max_n_springs'] = simulator.max_n_springs[None]
-            for idx, r in enumerate(best_group_dict['best_group_ever']):
-                r["control_params"] = simulator.get_control_params([idx])[0]
+            # Evolve only active robot
+            if fitness[0] > keep_fitness[0]:
+                keep = [robots[0]]
+                keep_fitness = np.array([fitness[0]])
 
-        # Mutate for next gen
-        offspring = mutate_robots(keep, keep_fitness, n_mutations=1)
-        robots = [offspring[0]] + robots[1:]
+            # Update group ever
+            if group_fitness > best_group_dict['best_group_fitness']:
+                best_group_dict['best_group_fitness'] = group_fitness
+                best_group_dict['best_group_ever'] = copy.deepcopy(robots)  # original robots
+                best_group_dict['max_n_masses'] = simulator.max_n_masses[None]
+                best_group_dict['max_n_springs'] = simulator.max_n_springs[None]
+                for idx, r in enumerate(best_group_dict['best_group_ever']):
+                    r["control_params"] = simulator.get_control_params([idx])[0]
 
-        max_gen_fitness = fitness_history[:, -1].max()
-        print(f"Gen {gen+1}/{num_generations} | Gen Group Fitness: {group_fitness:.4f} | Max Gen Individual Fitness: {max_gen_fitness:.4f} | Best Group Fitness: {best_group_dict['best_group_fitness']:.4f}")
+            # Mutate for next gen
+            offspring = mutate_robots(keep, keep_fitness, n_mutations=1)
+            robots = [offspring[0]] + robots[1:]
+
+            max_gen_fitness = fitness_history[:, -1].max()
+            print(f"Gen {gen+1}/{num_generations} | Gen Group Fitness: {group_fitness:.4f} | Max Gen Individual Fitness: {max_gen_fitness:.4f} | Best Group Fitness: {best_group_dict['best_group_fitness']:.4f}")
     
-    # Save best-ever group
-    if best_group_dict['best_group_ever'] is not None:
-        np.save("best_group.npy", best_group_dict)
-        print(f"Saved best cooperative group with fitness {best_group_dict['best_group_fitness']:.4f}")
+    except KeyboardInterrupt:
+        print("\KeyboardInterrupt, saving current best")
+
+    finally:
+        save_best()

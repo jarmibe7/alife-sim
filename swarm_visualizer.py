@@ -17,7 +17,7 @@ app_state = {"step_index": 0, "actual_fps": 0.0}
 
 @app.route("/")
 def index():
-    return render_template("swarm_index.html")
+    return render_template("piggyback_index.html")
 
 def step_once():
     t = app_state["step_index"]
@@ -141,7 +141,7 @@ if __name__ == "__main__":
     print("n_robots:", n_robots)
     print("nn_cpg_count:", config["simulator"]["nn_cpg_count"])
 
-    simulator.initialize([r["masses"] for r in robots], [r["springs"] for r in robots], spacing=0.05)
+    simulator.initialize([r["masses"] for r in robots], [r["springs"] for r in robots], spacing=config['simulator']['spacing'])
     simulator.set_control_params(list(range(n_robots)), [r["control_params"] for r in robots])
 
     max_steps = simulator.steps[None]

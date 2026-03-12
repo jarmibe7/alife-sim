@@ -322,32 +322,21 @@ class MultiAgentSimulator:
 
     @ti.kernel
     def apply_inter_mass_repulsion(self, t: ti.i32):
-        """
-        Apply repulsion force directly between robot masses (simulated collision)
-        """
-        for r1, r2 in ti.ndrange(self.n_robots[None], self.n_robots[None]):
-            rc = 0.01      # interaction radius, increase for visible effect
-            k = 100.0    # repulsion strength, tuned for visible separation
-            if r1 < r2:
-                n1 = ti.cast(self.n_masses[r1], ti.f32)
-                n2 = ti.cast(self.n_masses[r2], ti.f32)
-                for m1, m2 in ti.ndrange(self.max_n_masses[None], self.max_n_masses[None]):
-                    if m1 < self.n_masses[r1] and m2 < self.n_masses[r2]:
-                        p1 = self.x[r1, t, m1]
-                        p2 = self.x[r2, t, m2]
-
-                        diff = p1 - p2
-                        dist = diff.norm()
-
-                        if dist < rc and dist > self.eps[None]:
-                            # normalized direction
-                            dir = diff / dist
-                            # linear repulsion proportional to overlap
-                            push = k * (rc - dist)
-                            # print(f"Dist: {dist}        Impulse norm: {push}")
-                            # apply equal-and-opposite impulses directly
-                            self.vinc[r1, t+1, m1] += push / n1 * dir
-                            self.vinc[r2, t+1, m2] -= push / n2 * dir
+        for r1, r2, m1, m2 in ti.ndrange(self.n_robots[None], self.n_robots[None], self.max_n_masses[None], self.max_n_masses[None]):
+            if r1 < r2 and m1 < self.n_masses[r1] and m2 < self.n_masses[r2]:
+                rc = 0.01
+                k = 100.0
+                p1 = self.x[r1, t, m1]
+                p2 = self.x[r2, t, m2]
+                diff = p1 - p2
+                dist = diff.norm()
+                if dist < rc and dist > self.eps[None]:
+                    dir = diff / dist
+                    push = k * (rc - dist)
+                    n1 = ti.cast(self.n_masses[r1], ti.f32)
+                    n2 = ti.cast(self.n_masses[r2], ti.f32)
+                    self.vinc[r1, t+1, m1] += push / n1 * dir
+                    self.vinc[r2, t+1, m2] -= push / n2 * dir
 
     # @ti.kernel
     # def apply_inter_robot_repulsion(self, t: ti.i32, max_masses: ti.i32):
@@ -382,8 +371,8 @@ class MultiAgentSimulator:
     def apply_inter_robot_repulsion(self, t: ti.i32, max_masses: ti.i32):
         for r1, r2, m in ti.ndrange(self.n_robots[None], self.n_robots[None], max_masses):
             if r1 < r2:
-                rc = 0.5
-                k = 100.0
+                rc = 0.1
+                k = 10000.0
                 c1 = self.center[r1, t]
                 c2 = self.center[r2, t]
                 diff = c1 - c2
