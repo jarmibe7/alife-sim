@@ -35,6 +35,8 @@ def step_once():
     simulator.nn1_inter_robot_and_bias(t)
     simulator.nn2(t)
     simulator.apply_spring_force(t)
+    simulator.apply_inter_robot_repulsion(t)
+    # simulator.apply_inter_mass_repulsion(t)
     simulator.advance(t + 1)
 
     positions = simulator.x.to_numpy()[:, t+1, :max_masses]     # shape: (n_robots, n_masses, 2)

@@ -1,7 +1,7 @@
 import numpy as np
 import copy
 from swarm_simulator import MultiAgentSimulator
-from utils import load_config
+from utils import load_config, plot_robot
 from argparse import ArgumentParser
 from robot import load_robots, mutate
 
@@ -51,7 +51,7 @@ def init_generation(config, num_robots, keep, robots, fitness):
 
     simulator = MultiAgentSimulator(sim_config=config["simulator"], taichi_config=config["taichi"],
                           seed=config["seed"], needs_grad=True)
-    simulator.initialize(masses, springs)
+    simulator.initialize(masses, springs, spacing=0.05)
     return simulator, robots
 
 if __name__ == "__main__":
