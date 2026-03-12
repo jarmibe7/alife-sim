@@ -70,13 +70,15 @@ if __name__ == "__main__":
 
     num_robots = config["simulator"]["n_sims"]
     keep, keep_fitness = [], np.array([])
-    best_group_ever, best_group_fitness = None, -np.inf
+    best_group_dict = {
+        'best_group_ever': None,
+        'best_group_fitness': -np.inf
+    }
     num_generations = args.generations
 
     for gen in range(num_generations):
         simulator, robots = init_generation(config, num_robots, keep, robots if gen>0 else None)
         fitness_history = simulator.train()  # shape: (n_robots, n_learning_steps)
-        breakpoint()
 
         # Compute group COM displacements
         group_fitness = fitness_history[:, -1].mean()
@@ -89,21 +91,23 @@ if __name__ == "__main__":
         keep = [robots[0]]
         keep_fitness = np.array([fitness[0]])
 
-        # Mutate and combine with passive robots
+        # Update group ever
+        if group_fitness > best_group_dict['best_group_fitness']:
+            best_group_dict['best_group_fitness'] = group_fitness
+            best_group_dict['best_group_ever'] = copy.deepcopy(robots)  # original robots
+            best_group_dict['max_n_masses'] = simulator.max_n_masses[None]
+            best_group_dict['max_n_springs'] = simulator.max_n_springs[None]
+            for idx, r in enumerate(best_group_dict['best_group_ever']):
+                r["control_params"] = simulator.get_control_params([idx])[0]
+
+        # Mutate for next gen
         offspring = mutate_robots(keep, keep_fitness, n_mutations=1)
         robots = [offspring[0]] + robots[1:]
 
-        # Update best-ever group
-        if group_fitness > best_group_fitness:
-            best_group_fitness = group_fitness
-            best_group_ever = copy.deepcopy(robots)
-            for idx, r in enumerate(best_group_ever):
-                r["control_params"] = simulator.get_control_params([idx])[0]
-
         max_gen_fitness = fitness_history[:, -1].max()
-        print(f"Gen {gen+1}/{num_generations} | Gen Group Fitness: {group_fitness:.4f} | Max Gen Individual Fitness: {max_gen_fitness:.4f} | Best Group Fitness: {best_group_fitness:.4f}")
+        print(f"Gen {gen+1}/{num_generations} | Gen Group Fitness: {group_fitness:.4f} | Max Gen Individual Fitness: {max_gen_fitness:.4f} | Best Group Fitness: {best_group_dict['best_group_fitness']:.4f}")
     
     # Save best-ever group
-    if best_group_ever is not None:
-        np.save("best_group.npy", best_group_ever)
-        print(f"Saved best cooperative group with fitness {best_group_fitness:.4f}")
+    if best_group_dict['best_group_ever'] is not None:
+        np.save("best_group.npy", best_group_dict)
+        print(f"Saved best cooperative group with fitness {best_group_dict['best_group_fitness']:.4f}")

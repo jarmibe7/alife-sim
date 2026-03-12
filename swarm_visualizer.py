@@ -32,11 +32,13 @@ def step_once():
     simulator.compute_com(t)
     simulator.nn1_robot_inputs(t)
     simulator.nn1_cpg_inputs(t)
-    simulator.nn1_inter_robot_and_bias(t)
-    simulator.nn2(t)
+    simulator.nn1_inter_robot(t)
+    simulator.nn1_bias(t)
+    simulator.nn2_compute(t)
+    simulator.nn2_bias(t)
     simulator.apply_spring_force(t)
-    simulator.apply_inter_robot_repulsion(t)
-    # simulator.apply_inter_mass_repulsion(t)
+    max_masses = simulator.max_n_masses[None]
+    simulator.apply_inter_robot_repulsion(t, max_masses)
     simulator.advance(t + 1)
 
     positions = simulator.x.to_numpy()[:, t+1, :max_masses]     # shape: (n_robots, n_masses, 2)
@@ -110,11 +112,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # Load group
-    robots = np.load(args.input, allow_pickle=True)
+    saved = np.load(args.input, allow_pickle=True).item()
+    robots = saved["best_group_ever"]
+    # max_masses = saved["max_n_masses"]
+    # max_springs = saved["max_n_springs"]
+    max_masses = max(r["masses"].shape[0] for r in robots)
+    max_springs = max(r["springs"].shape[0] for r in robots)
 
     n_robots = len(robots)
-    max_masses = max(r["n_masses"] for r in robots)
-    max_springs = max(r["n_springs"] for r in robots)
 
     # Load config
     config = load_config(args.config)
@@ -129,7 +134,14 @@ if __name__ == "__main__":
         seed=config["seed"],
         needs_grad=False
     )
-    simulator.initialize([r["masses"] for r in robots], [r["springs"] for r in robots])
+    print("saved max_n_masses:", saved["max_n_masses"])
+    print("config n_masses:", config["simulator"]["n_masses"])
+    print("actual max masses in robots:", max(r["masses"].shape[0] for r in robots))
+    print("weights1 shape:", robots[0]["control_params"]["weights1"].shape)
+    print("n_robots:", n_robots)
+    print("nn_cpg_count:", config["simulator"]["nn_cpg_count"])
+
+    simulator.initialize([r["masses"] for r in robots], [r["springs"] for r in robots], spacing=0.05)
     simulator.set_control_params(list(range(n_robots)), [r["control_params"] for r in robots])
 
     max_steps = simulator.steps[None]
