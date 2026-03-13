@@ -37,8 +37,9 @@ def step_once():
     simulator.nn2_compute(t)
     simulator.nn2_bias(t)
     simulator.apply_spring_force(t)
-    max_masses = simulator.max_n_masses[None]
-    simulator.apply_inter_robot_repulsion(t, max_masses)
+    # max_masses = simulator.max_n_masses[None]
+    # simulator.apply_inter_robot_repulsion(t, max_masses)
+    simulator.apply_inter_mass_repulsion(t)
     simulator.advance(t + 1)
 
     positions = simulator.x.to_numpy()[:, t+1, :max_masses]     # shape: (n_robots, n_masses, 2)

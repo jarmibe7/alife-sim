@@ -324,8 +324,8 @@ class MultiAgentSimulator:
     def apply_inter_mass_repulsion(self, t: ti.i32):
         for r1, r2, m1, m2 in ti.ndrange(self.n_robots[None], self.n_robots[None], self.max_n_masses[None], self.max_n_masses[None]):
             if r1 < r2 and m1 < self.n_masses[r1] and m2 < self.n_masses[r2]:
-                rc = 0.01
-                k = 100.0
+                rc = 0.05
+                k = 1000.0
                 p1 = self.x[r1, t, m1]
                 p2 = self.x[r2, t, m2]
                 diff = p1 - p2
@@ -398,7 +398,7 @@ class MultiAgentSimulator:
             if mass_idx < self.n_masses[robot_idx]:
 
                 damping = ti.exp(-self.dt[None] * self.drag_damping[None])
-                g = ti.Vector([0.0, 0.0])
+                g = ti.Vector([0.0, -0.01])
                 if robot_idx == 0:
                     g = self.dt[None] * ti.Vector([0.0, -self.gravity[None]])
                 # else:
