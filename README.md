@@ -1,19 +1,31 @@
 ## Overview
+#### Author: Jared Berry
 
-This repository provides a physical simulation platform for studying automatic design of robots or [virtual creatures](https://www.nature.com/articles/s42256-019-0102-8). It is based largely on the paper, [Evolution and learning in differentiable robots](https://sites.google.com/view/eldir). By abstracting away the physical simulation and control optimization details, this codebase makes it possible to quickly iterate on algorithms for morphological design.
+This project was associated with ME 302: Artificial Life at Northwestern University. The project video can be found below.
+
+[![Swarm video](images/swarm.png)](https://drive.google.com/file/d/1ekchhTFAfIM15Zd9AY5xvGRJXxwEOo3n/view?usp=sharing)
+
+This repository is a fork of the repository [alife-sim](https://github.com/lstrgar/alife-sim) by Luke Strgar. It extends that simulator's single robot simulation into a multi-agent simulation. This can be used to study the effects of cooperation, communicaiton, and competition on evolutionary algorithms.
+
+To run swarm piggy-back training and visualizers respectively, use the following commands:
+```
+python run_piggyback.py --generations <num_generations>
+python swarm_visualizer.py
+```
+
+To run the original single-agent training and visualizer, use the following commands:
+```
+python run.py
+python visualizer.py
+```
 
 ## Installation
 
-1. Install [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/main) if you do not already have it. 
-2. Create a new environment: `conda create --name alife-sim` (you can replace "alife-sim" with another name as you like).
-3. Activate the environment: `conda activate alife-sim`.
-4. Install Python: `conda install python=3.12`
-5. Install Taichi: `pip install taichi==1.7.3`
-6. Install other packages: `pip install tqdm scipy pyaml flask ipykernel matplotlib`
+1. Clone this repo and create a Python virtual environment: `python3 -m venv .venv`
+2. Install packages: `pip install taichi tqdm scipy pyaml flask ipykernel matplotlib`
 
-## Usage
+## Main Changes
 
-1. Review the code in `run.py`. It shows an example of how to interface with the simulator.
-2. Next review `config.yaml`. This includes a number of parameters, only a small number of which you should consider modifying. 
-3. Review `robot.py`. This code illustrates how random robot designs can be sampled and explains the key constraints to keep in mind when representing robots for the simulator. You can also visualize designs in `visualize_robots.ipynb`. 
-4. Finally, try to run the code: `python run.py`. This will generate some results files that you can visualize with `plot_fitness.ipynb` and `visualizer.py`. 
+1. A `MultiAgentSimulator` class that can simulate multiple robots in the same environment.
+2. A visualizer and html template for visualizing multiple robots.
+3. A specific example using the swarm simulator that trains a larger robot to carry smaller ones.

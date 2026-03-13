@@ -159,18 +159,18 @@ class MultiAgentSimulator:
             self.advance(t + 1)
         self.compute_com(self.steps[None])
 
-    def backward(self):
-        self.compute_com.grad(self.steps[None])
-        for t in range(self.steps[None]-1, -1, -1):
-            self.advance.grad(t + 1)
-            # self.apply_inter_mass_repulsion.grad(t)
-            self.apply_inter_robot_repulsion.grad(t)
-            self.apply_spring_force.grad(t)
-            self.nn2.grad(t)
-            self.nn1_inter_robot_and_bias.grad(t)
-            self.nn1_cpg_inputs.grad(t)
-            self.nn1_robot_inputs.grad(t)
-            self.compute_com.grad(t)
+    # def backward(self):
+    #     self.compute_com.grad(self.steps[None])
+    #     for t in range(self.steps[None]-1, -1, -1):
+    #         self.advance.grad(t + 1)
+    #         # self.apply_inter_mass_repulsion.grad(t)
+    #         self.apply_inter_robot_repulsion.grad(t)
+    #         self.apply_spring_force.grad(t)
+    #         self.nn2.grad(t)
+    #         self.nn1_inter_robot_and_bias.grad(t)
+    #         self.nn1_cpg_inputs.grad(t)
+    #         self.nn1_robot_inputs.grad(t)
+    #         self.compute_com.grad(t)
 
     def initialize(self, masses, springs, spacing=0.5):
         n_robots = len(masses)
@@ -338,35 +338,6 @@ class MultiAgentSimulator:
                     self.vinc[r1, t+1, m1] += push / n1 * dir
                     self.vinc[r2, t+1, m2] -= push / n2 * dir
 
-    # @ti.kernel
-    # def apply_inter_robot_repulsion(self, t: ti.i32, max_masses: ti.i32):
-    #     """
-    #     Apply repulsion force between robot COM (simulated collision)
-    #     """
-    #     for r1 in range(self.n_robots[None]-1):
-    #         rc = 0.5
-    #         k = 100.0
-    #         for r2 in range(r1+1, self.n_robots[None]):
-    #             c1 = self.center[r1, t]
-    #             c2 = self.center[r2, t]
-    #             diff = c1 - c2
-    #             # dist = ti.sqrt(diff.dot(diff) + 1e-6)   # Prevent gradient explosion
-    #             dist = diff.norm()
-    #             if dist < rc and dist > self.eps[None]:
-    #                 force = k * (rc - dist) * diff / dist
-    #                 impulse = self.dt[None] * force
-    #                 # impulse = impulse.normalized() * ti.min(impulse.norm(), max_impulse)    # Don't let impulse get too big
-                    
-                    
-    #                 n1 = ti.cast(self.n_masses[r1], ti.f32)
-    #                 n2 = ti.cast(self.n_masses[r2], ti.f32)
-    #                 # print(f"n1: {n1}    n2: {n2}    num_masses: {max_masses}")
-    #                 for m in ti.ndrange(max_masses):
-    #                     if m < self.n_masses[r1]:
-    #                         self.vinc[r1, t+1, m] += impulse / n1
-    #                     if m < self.n_masses[r2]:
-    #                         self.vinc[r2, t+1, m] -= impulse / n2
-
     @ti.kernel
     def apply_inter_robot_repulsion(self, t: ti.i32, max_masses: ti.i32):
         for r1, r2, m in ti.ndrange(self.n_robots[None], self.n_robots[None], max_masses):
@@ -441,37 +412,6 @@ class MultiAgentSimulator:
         for robot_idx, mass_idx in ti.ndrange(self.n_robots[None], self.max_n_masses[None]):
             if mass_idx < self.n_masses[robot_idx]:
                 self.center[robot_idx, t] += self.x[robot_idx, t, mass_idx] / ti.cast(self.n_masses[robot_idx], ti.f32)
-
-    # @ti.kernel
-    # def compute_com(self, t: ti.i32):
-    #     for robot_idx in ti.ndrange(self.n_robots[None]):
-    #         self.center[robot_idx, t] = ti.Vector([0.0, 0.0])
-    #     for robot_idx, mass_idx in ti.ndrange(self.n_robots[None], self.max_n_masses[None]):
-    #         if mass_idx < self.n_masses[robot_idx]:
-    #             self.center[robot_idx, t] += self.x[robot_idx, t, mass_idx] / ti.cast(self.n_masses[robot_idx], ti.f32)
-
-    # @ti.kernel
-    # def compute_single_loss(self):
-    #     for robot_idx in range(self.n_robots[None]):
-    #         com0 = self.center[robot_idx, 0].x
-    #         comt = self.center[robot_idx, self.steps[None]].x
-    #         self.loss[robot_idx] = com0 - comt
-
-    # @ti.kernel
-    # def compute_group_com(self) -> ti.f32:
-    #     group_com_x = 0.0
-    #     for robot_idx in ti.ndrange(self.n_robots[None]):
-    #         group_com_x += self.center[robot_idx, self.steps[None]].x
-    #     return group_com_x / self.n_robots[None]
-
-    # @ti.kernel
-    # def assign_group_loss(self, group_com_x: ti.f32):
-    #     for robot_idx in ti.ndrange(self.n_robots[None]):
-    #         self.loss[robot_idx] = -group_com_x
-
-    # def compute_group_loss(self):
-    #     group_com_x = self.compute_group_com()
-    #     self.assign_group_loss(group_com_x)
 
     @ti.kernel
     def compute_per_robot_loss(self):
