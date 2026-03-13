@@ -1,7 +1,7 @@
 ## Overview
 #### Author: Jared Berry
 
-This project was associated with ME 302: Artificial Life at Northwestern University. The project video can be found below.
+This project was associated with ME 302: Artificial Life at Northwestern University. The project video can be found by clicking on the thumbnail below.
 
 [![Swarm video](images/swarm.png)](https://drive.google.com/file/d/1ekchhTFAfIM15Zd9AY5xvGRJXxwEOo3n/view?usp=sharing)
 
